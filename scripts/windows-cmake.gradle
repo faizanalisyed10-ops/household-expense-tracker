@@ -1,0 +1,27 @@
+// Limit generated C++ object paths on Windows without changing system policy.
+// Apply only to this build via Gradle's --init-script option.
+if (System.getProperty('os.name').startsWith('Windows')) {
+  gradle.beforeProject { project ->
+    ['com.android.application', 'com.android.library'].each { pluginId ->
+      project.pluginManager.withPlugin(pluginId) {
+        project.androidComponents.finalizeDsl { android ->
+          // Leave room for the generated gesture-handler filenames as well.
+          // The Windows build script maps this project's Gradle home to R:.
+          if (pluginId == 'com.android.application') {
+            android.externalNativeBuild.cmake.buildStagingDirectory =
+              new File(gradle.gradleUserHomeDir, 'app-cxx')
+          } else if (project.name == 'react-native-reanimated') {
+            // Release's RelWithDebInfo paths exceed Ninja's Windows limit
+            // under node_modules even when CMake shortens object names.
+            android.externalNativeBuild.cmake.buildStagingDirectory =
+              new File(gradle.gradleUserHomeDir, 'rea-cxx')
+          }
+          // React Native supplies the app's CMake file after this callback.
+          if (pluginId == 'com.android.application' || android.externalNativeBuild.cmake.path != null) {
+            android.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_OBJECT_PATH_MAX=230')
+          }
+        }
+      }
+    }
+  }
+}
